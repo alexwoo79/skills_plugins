@@ -25,6 +25,7 @@ DuckDB Report Studio 是本地 Wails 桌面工作台，核心能力包括：
 应用有两种入口：
 
 - `duckdb-report-cli`：独立 headless CLI，优先用于 Agent、脚本和 CI。
+- 源码仓库：`go -C <duckdb-report-repo> run ./cmd/duckdb-report-cli`。
 - `duckdb_report`：无参数启动 Wails GUI；带子命令时使用同一 CLI 命令树。
 
 CLI 与 GUI 复用相同的 database、renderer、runner 和 workflow bundle 实现。应用仍不提供
@@ -42,6 +43,23 @@ duckdb-report-cli workflow import
 duckdb-report-cli workflow export
 ```
 
+执行任何命令前先解析入口：
+
+```bash
+if command -v duckdb-report-cli >/dev/null 2>&1; then
+  DR=duckdb-report-cli
+elif command -v duckdb_report >/dev/null 2>&1; then
+  DR=duckdb_report
+else
+  DR="go -C /path/to/duckdb-report run ./cmd/duckdb-report-cli"
+fi
+```
+
+实际调用 shell 时，多词 `DR` 更适合写成显式的 `go -C ... run ...`，不要依赖字符串拆分。
+macOS 源码构建若包装脚本目标不存在，直接使用
+`build/bin/duckdb_report.app/Contents/MacOS/duckdb_report`。CLI 的帮助名是
+`duckdb-report`，但发布包的独立可执行文件名是 `duckdb-report-cli`。
+
 ## 2. 定位工作区
 
 优先级：
@@ -57,6 +75,9 @@ Linux:   ${XDG_CONFIG_HOME:-~/.config}/duckdb_report
 ```
 
 `settings.json` 与默认工作区同目录。若环境变量存在，它覆盖设置文件。
+
+将 CLI 指向空目录或不存在的目录时，CLI 会自动创建 starter 工作区、示例数据、
+SQL、报告和默认工作流。只有确认这是目标目录时才允许自动初始化。
 
 标准工作区：
 
@@ -257,6 +278,7 @@ duckdb-report-cli --workspace /path/to/workspace render \
   --query-file sql/result.sql --json
 ```
 
+- 全局参数 `--workspace`、`--json`、`--quiet` 放在子命令前。
 - 显式传 `--workspace`；未传时依次使用 `DUCKDB_REPORT_HOME` 和保存的工作区。
 - 自动化使用 `--json`。stdout 只放 JSON，步骤进度和错误写 stderr。
 - 退出码：`0` 成功，`1` 运行错误，`2` 参数或命令使用错误。
@@ -264,7 +286,30 @@ duckdb-report-cli --workspace /path/to/workspace render \
 - `workflow run --file` 只执行给定 JSON，不自动写入 `current.json`；需要设为当前工作流时
   使用 `workflow import --file`。
 - `doctor` 只读检查 Workflow、SQL 语法、QMD 变量/表格/资源、Step 顺序和运行时；
-  `--explain` 使用当前工作库验证查询绑定，不应代替业务结果等价比对。
+  `--explain` 使用当前工作库验证查询绑定；`--strict` 将 warning 也作为失败返回。
+  `--explain` 不应代替业务结果等价比对。
+- `query` 支持 `--file`、可选 `--base`、`--sql` 和 `--limit`；`--limit` 只限制回传
+  stdout/UI 的行，不限制 SQL 内部建表。
+- `render` 支持 `--query-file` 或 `--query`，并可用重复的
+  `--named-query name=SQL`、`--named-query-file name=path` 注入多张表。
+- 独立 `render` 不自动沿用当前工作流 runtime。QMD 需要 `start_date`、`end_date`、
+  `report_font` 等参数时，必须重复传 `--param key=value`；否则渲染会报
+  `workflow variable is missing`。
+
+已在 CLI 0.1.5 验证主要 JSON 返回形状：
+
+| 命令 | 关键字段 |
+| --- | --- |
+| `status --json` | `workspace`, `database`, `workflow`, `tables`, `sources`, `environment` |
+| `query --json` | `columns`, `rows`, `rowCount`, `truncated`, `elapsedMs`, `executedSql`, `rowsAffected` |
+| `doctor --json` | `workspace`, `workflow`, `summary`, `issues` |
+| `workflow validate --json` | `valid`, `name`, `steps`, `source` |
+| `workflow run --json` | `runId`, `startedAt`, `finishedAt`, `log`, `previewPath`, `previewUrl`, `packagePath`, `query` |
+| `render --json` | `runId`, `format`, `outputPath`, `previewPath`, `previewUrl`, `log` |
+| `workflow export --json` | `path` |
+
+`workflow run` 的路径通常相对工作区。不要假设存在统一的 `reportPath` 或
+`databasePath`；从 `previewPath`、`packagePath` 和 run 目录中的实际文件发现产物。
 
 ### 场景 A：在已有应用工作区做一次性分析
 

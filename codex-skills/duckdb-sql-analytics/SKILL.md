@@ -34,7 +34,9 @@ DuckDB Report Studio 的 macOS、Windows 和 Linux 发布 ZIP 也包含本 Skill
 
 - **一次性分析、脚本化复跑**：直接使用 DuckDB CLI 和 `.sql` 文件。
 - **DuckDB Report Studio 工作区、Quarto 报告、可迁移工作流或 ZIP 发布包**：
-  优先使用 `duckdb-report-cli`；开发环境也可用 `duckdb_report <子命令>`。
+  优先使用 `duckdb-report-cli`。源码仓库中使用
+  `go -C <duckdb-report-repo> run ./cmd/duckdb-report-cli`；已安装桌面程序时也可用
+  `duckdb_report <子命令>`。
 - 应用无参数启动 Wails GUI；带子命令时进入 headless CLI。两者复用同一套工作区、
   DuckDB、Quarto 和 Workflow 执行层。
 - Agent 可以读写工作区文件，并直接运行 CLI；不要再声称应用只有 GUI 入口，也不要
@@ -42,6 +44,24 @@ DuckDB Report Studio 的 macOS、Windows 和 Linux 发布 ZIP 也包含本 Skill
 - 应用正在运行时不要直接用 CLI 读写同一个 `workspace.duckdb`；DuckDB 文件锁会导致
   失败或状态不一致。外部修改 `workflows/current.json` 也可能被界面中的旧状态覆盖。
   改用应用界面，或先退出应用再编辑和运行 CLI。
+
+调用前先验证实际入口，不要仅凭命令名猜测：
+
+```bash
+command -v duckdb-report-cli
+command -v duckdb_report
+go -C /path/to/duckdb-report run ./cmd/duckdb-report-cli --version
+```
+
+- 发布包的独立 CLI 通常是 `duckdb-report-cli`。
+- 源码仓库可直接 `go -C <repo> run ./cmd/duckdb-report-cli ...`。
+- macOS 本地构建的 app 内二进制位于
+  `build/bin/duckdb_report.app/Contents/MacOS/duckdb_report`；源码树的
+  `build/darwin/duckdb-report-cli` 可能只是包装脚本，不能假设其目标文件已就位。
+- CLI 帮助中的程序名显示为 `duckdb-report`，不代表磁盘上一定有同名命令。
+- 全局参数 `--workspace`、`--json`、`--quiet` 放在子命令前最稳妥。
+- 将 CLI 指向不存在或空目录时，会自动初始化示例工作区；自动化前确认目录选择正确，
+  不要把临时目录误当成既有工作区。
 
 涉及 `duckdb-report`、Preset、Step、QMD、报告发布包或现有应用工作区时，阅读
 [references/duckdb-report-integration.md](references/duckdb-report-integration.md)。
@@ -115,15 +135,23 @@ import → sql → render → export
 ```bash
 duckdb-report-cli --workspace <workspace> status --json
 duckdb-report-cli --workspace <workspace> doctor --json
+duckdb-report-cli --workspace <workspace> doctor --strict --json
+duckdb-report-cli --workspace <workspace> query \
+  --file sql/result.sql --limit 100 --json
 duckdb-report-cli --workspace <workspace> workflow validate --json
-duckdb-report-cli --workspace <workspace> workflow run --json
+duckdb-report-cli --workspace <workspace> workflow run --json --quiet
 duckdb-report-cli --workspace <workspace> render \
   --template templates/report.qmd --format pdf --query-file sql/result.sql --json
 ```
 
 自动化只依赖 stdout JSON 和退出码：`0` 成功、`1` 运行错误、`2` 参数/命令错误。
 `doctor` 默认只读检查 Workflow、SQL 语法、QMD 占位符/资源和运行时；`--explain`
-额外验证查询能否生成执行计划。先修复 error，再决定是否处理 warning/suggestion。
+额外验证查询能否生成执行计划；`--strict` 让 warning 也返回失败。先修复 error，
+再决定是否处理 warning/suggestion。
+
+独立 `render` 不会自动继承 `workflows/current.json.runtime`。模板需要 `start_date`、
+`end_date`、报告标题等变量时，用重复的 `--param key=value` 显式传入。`workflow run`
+会使用当前工作流 runtime 和 `--param` 覆盖。
 
 ## 默认交付物
 
