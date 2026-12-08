@@ -1,0 +1,109 @@
+schema_version: 1
+name: 绩效责任书校验结果
+
+files:
+  pattern: '\.xlsx$'
+  recursive: false
+  exclude:
+    - '^~\$'
+    - '^\.~'
+    - '^绩效校验结果_'
+
+sheet: 1
+
+fields:
+  quarter:
+    locator:
+      kind: regex_match
+      pattern: '\d{4}\s*年第\s*\d+\s*季度'
+    normalize:
+      remove_whitespace: true
+    required: true
+
+  dept:
+    locator:
+      kind: label_value
+      label: 部门
+    required: true
+
+  name:
+    locator:
+      kind: label_value
+      label: 姓名
+    required: true
+
+  position:
+    locator:
+      kind: label_value
+      label: 岗位
+    required: true
+
+anchors:
+  total:
+    kind: text_contains
+    values:
+      - 分数总计
+      - 总分
+    occurrence: first
+
+tables:
+  tasks:
+    before: total
+    driver: score
+    columns:
+      score:
+        kind: header
+        text: 得分
+        match: exact
+        value_type: numeric
+
+      weight:
+        kind: numeric_left_of
+        relative_to: score
+        coverage: any
+        choose: rightmost
+        fill_down: true
+        value_type: numeric
+
+metrics:
+  calculated_score:
+    kind: weighted_sum
+    table: tasks
+    value_column: score
+    weight_column: weight
+
+  table_score:
+    kind: numeric_right_of_anchor
+    anchor: total
+    choose: first_right
+
+validations:
+  score_match:
+    kind: numeric_equal
+    left: calculated_score
+    right: table_score
+    tolerance: 0.05
+    output: is_match
+
+output:
+  include_diagnostics: false
+  empty_text: 无
+  boolean_labels:
+    'true': 是
+    'false': 否
+  labels:
+    file_name: 文件名
+    quarter: 考核季度
+    dept: 部门
+    name: 姓名
+    position: 岗位
+    calculated_score: 计算总分
+    table_score: 原表总分
+    is_match: 总分一致
+    status: 检查结果
+    note: 检查说明
+    diagnostics: 诊断信息
+  status_labels:
+    ok: 检查通过
+    failed: 检查未通过
+    error: 读取异常

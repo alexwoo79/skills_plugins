@@ -1,0 +1,199 @@
+schema_version: 1
+name: 智慧设计报价检查结果
+
+files:
+  pattern: '\.xlsx$'
+  recursive: false
+  exclude:
+    - '^~\$'
+    - '^\.~'
+    - '^智慧设计报价检查结果_'
+
+sheet: 1
+
+fields:
+  unit_name:
+    locator:
+      kind: file_name_stem
+  document_title:
+    locator:
+      kind: fixed_cell
+      address: A1
+  service_scope:
+    locator:
+      kind: fixed_cell
+      address: A2
+
+anchors:
+  inclusive_total:
+    kind: text_contains
+    values:
+      - 含税总计金额
+    occurrence: first
+  tax_rate:
+    kind: text_contains
+    values:
+      - 税率
+    occurrence: first
+  untaxed_total:
+    kind: text_contains
+    values:
+      - 不含税总计
+    occurrence: first
+
+tables:
+  quote_items:
+    before: inclusive_total
+    driver: unit_price
+    columns:
+      product_series:
+        kind: header
+        text: 产品系列
+        match: exact
+        value_type: text
+      area:
+        kind: header
+        text: 模拟设计面积
+        match: exact
+        value_type: numeric
+      unit_price:
+        kind: header
+        text: 含税设计单价
+        match: exact
+        value_type: numeric
+      price_limit:
+        kind: numeric_right_of
+        relative_to: unit_price
+        coverage: all
+        choose: leftmost
+        value_type: numeric
+      reported_subtotal:
+        kind: header
+        text: 小计
+        match: exact
+        value_type: numeric
+
+row_checks:
+  unit_price_within_limit:
+    label: 含税设计单价限价检查
+    table: quote_items
+    left:
+      columns:
+        - unit_price
+    right:
+      columns:
+        - price_limit
+    comparator: less_or_equal
+    tolerance: 0
+  subtotal_correct:
+    label: 小计计算检查
+    table: quote_items
+    left:
+      columns:
+        - area
+        - unit_price
+      operation: multiply
+    right:
+      columns:
+        - reported_subtotal
+    comparator: equal
+    tolerance: 0.01
+
+metrics:
+  calculated_inclusive_total:
+    kind: weighted_sum
+    table: quote_items
+    value_column: area
+    weight_column: unit_price
+  reported_inclusive_total:
+    kind: numeric_right_of_anchor
+    anchor: inclusive_total
+    choose: first_right
+  tax_rate:
+    kind: numeric_right_of_anchor
+    anchor: tax_rate
+    choose: first_right
+    percent: auto
+    allow_missing: true
+  calculated_untaxed_total:
+    kind: arithmetic
+    operation: divide
+    left: calculated_inclusive_total
+    right: tax_rate
+    right_add: 1
+    allow_missing: true
+  reported_untaxed_total:
+    kind: numeric_right_of_anchor
+    anchor: untaxed_total
+    choose: first_right
+    allow_missing: true
+
+validations:
+  inclusive_total_match:
+    kind: numeric_equal
+    left: calculated_inclusive_total
+    right: reported_inclusive_total
+    left_label: 含税总金额（计算）
+    right_label: 含税总金额（原表）
+    tolerance: 0.01
+    output: inclusive_total_match
+  tax_rate_present:
+    kind: required
+    fields:
+      - tax_rate
+    field_labels:
+      tax_rate: 税率
+    missing_message: 税率未填写
+    output: tax_rate_present
+  tax_rate_valid:
+    kind: numeric_range
+    value: tax_rate
+    label: 税率
+    min: 0
+    max: 1
+    skip_if_missing: true
+    output: tax_rate_valid
+  untaxed_total_match:
+    kind: numeric_equal
+    left: calculated_untaxed_total
+    right: reported_untaxed_total
+    left_label: 不含税总价（计算）
+    right_label: 不含税总价（原表）
+    missing_message: 不含税总价无法核对
+    tolerance: 0.01
+    output: untaxed_total_match
+
+output:
+  include_diagnostics: false
+  empty_text: 无
+  omit_columns:
+    - unit_price_within_limit_violation_count
+    - subtotal_correct_violation_count
+  boolean_labels:
+    'true': 是
+    'false': 否
+  labels:
+    file_name: 文件名
+    unit_name: 单位名称
+    document_title: 清单标题
+    service_scope: 服务范围
+    calculated_inclusive_total: 含税总金额（计算）
+    reported_inclusive_total: 含税总金额（原表）
+    tax_rate: 税率
+    calculated_untaxed_total: 不含税总价（计算）
+    reported_untaxed_total: 不含税总价（原表）
+    unit_price_within_limit_passed: 含税设计单价未超限
+    unit_price_within_limit_violating_rows: 超限行
+    subtotal_correct_passed: 小计全部正确
+    subtotal_correct_violating_rows: 小计错误行
+    inclusive_total_match: 含税总金额一致
+    tax_rate_present: 税率已填写
+    tax_rate_valid: 税率合理
+    untaxed_total_match: 不含税总价一致
+    status: 检查结果
+    note: 检查说明
+    diagnostics: 诊断信息
+  status_labels:
+    ok: 检查通过
+    failed: 检查未通过
+    error: 读取异常

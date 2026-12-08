@@ -1,0 +1,4 @@
+interface:
+  display_name: "Excel Config Extractor"
+  short_description: "Check Excel quotes or build config-driven extraction workflows"
+  default_prompt: "Use $excel-config-extractor to inspect these Excel workbooks, choose or create the right YAML template, run the checks, and summarize the results."
