@@ -1,13 +1,14 @@
 # DuckDB Report Studio 集成
 
-只有任务涉及 DuckDB Report Studio 工作区、QMD 报告或报告产物时读取本文件。
+只有任务涉及 DuckDB Report Studio 工作区、参数化查询页、QMD 报告、报告产物或局域网分享时
+读取本文件。
 纯 DuckDB CLI 分析不需要这些约束。
 
 配套文档：
 
 - 源码与 README：<https://github.com/alexwoo79/duckdb-report>
-- 安装、CLI 与运行时：<https://github.com/alexwoo79/duckdb-report/blob/simple/docs/INSTALL.md>
-- Agent 协作说明：<https://github.com/alexwoo79/duckdb-report/tree/simple#agent-协作>
+- 安装、CLI 与运行时：<https://github.com/alexwoo79/duckdb-report/blob/main/docs/INSTALL.md>
+- Agent 协作说明：<https://github.com/alexwoo79/duckdb-report/tree/main#agent-协作>
 
 ## 应用边界
 
@@ -15,8 +16,12 @@ DuckDB Report Studio 是本地 Wails 桌面工作台：
 
 - 将 CSV、JSON、Parquet、Excel 导入 `workspace.duckdb`，将外部 DuckDB 作为 catalog 附加。
 - 执行多语句 SQL 与 `.read`，展示结果并导出 CSV/Parquet。
+- 在表数据工作台中浏览、筛选、排序、更新、导出和调整表结构。
+- 保存带 `$name` 原生命名参数的只读查询页，并配置参数控件。
 - 用 QMD 编写分析报告，由 Quarto 渲染 HTML/PDF。
 - 每次渲染生成独立 run 目录，其中包含 QMD、报告、`analysis.duckdb` 和日志。
+- 通过局域网只读分享发布报告、授权数据和参数化查询页，支持密码、个人链接、有效期与
+  CIDR 白名单。
 
 应用采用手工 SQL + QMD 流程，不提供 Workflow、Preset、Step、runner 或工作流 ZIP
 命令。`workflows/current.json` 是旧版本残留，不应读取、修改或作为任务状态来源。
@@ -30,20 +35,25 @@ DuckDB Report Studio 是本地 Wails 桌面工作台：
 duckdb-report-cli status
 duckdb-report-cli doctor
 duckdb-report-cli query
+duckdb-report-cli query-page
 duckdb-report-cli import
 duckdb-report-cli render
 duckdb-report-cli version
 ```
 
-应用不提供 HTTP API。Agent 应调用 CLI，而不是直接调用 Wails 前端绑定。
+应用不提供供 Agent 驱动 GUI 的本机控制 HTTP/RPC API；Agent 应调用 CLI，而不是直接调用
+Wails 前端绑定。局域网分享服务运行后会开放受令牌、密码、有效期和 CIDR 限制的只读
+查看接口，供分享页面查询已授权的元数据、数据表和查询页；不要把它当作应用控制接口或
+用于绕过分享权限。
 
 ## 定位工作区
 
 优先级：
 
-1. `DUCKDB_REPORT_HOME`。
-2. `settings.json` 中保存的 workspace。
-3. 默认目录：
+1. 显式 `--workspace`。
+2. `DUCKDB_REPORT_HOME`。
+3. `settings.json` 中保存的 workspace。
+4. 默认目录：
 
 ```text
 macOS:   ~/Library/Application Support/duckdb_report
@@ -56,12 +66,14 @@ Linux:   ${XDG_CONFIG_HOME:-~/.config}/duckdb_report
 ```text
 workspace.duckdb
 sources.json
+query-pages.json
 data/
 sql/
 templates/
   assets/
 runs/<run-id>/
 exports/
+shares/
 examples/monthly_sales/
 ```
 
@@ -84,6 +96,12 @@ duckdb-report-cli --workspace /path/to/workspace doctor --json
 duckdb-report-cli --workspace /path/to/workspace doctor --explain --json
 duckdb-report-cli --workspace /path/to/workspace query \
   --file sql/query.sql --limit 100 --json
+duckdb-report-cli --workspace /path/to/workspace query \
+  --sql 'SELECT $region AS region' --param region=华东 --json
+duckdb-report-cli --workspace /path/to/workspace query-page list --json
+duckdb-report-cli --workspace /path/to/workspace query-page show <id> --json
+duckdb-report-cli --workspace /path/to/workspace query-page run <id> \
+  --param start_date=2026-01-01 --json
 duckdb-report-cli --workspace /path/to/workspace import \
   --file data/source.csv --table source --json
 duckdb-report-cli --workspace /path/to/workspace render \
@@ -106,8 +124,31 @@ duckdb-report-cli --workspace /path/to/workspace render \
 4. QMD 中的 Python/R 代码直接读取运行目录中的 `analysis.duckdb`。
 5. 用 `duckdb-report-cli render` 或桌面报告页生成 HTML/PDF。
 
-SQL 命令不会维护隐藏参数栏；SQL 文件按原文执行。`.read` 路径以当前 SQL 文件目录
-为基准，其他 DuckDB 文件操作路径以工作区为基准。
+普通 `query --file` / `--sql` 按原文执行；需要 `$name` 命名参数时重复传入
+`--param key=value`。CLI 参数以字符串绑定，数值或日期可在 SQL 中显式转换，例如
+`CAST($value AS INTEGER)`。`.read` 路径以当前 SQL 文件目录为基准，其他 DuckDB 文件
+操作路径以工作区为基准。
+
+## 参数化查询页与局域网分享
+
+查询页保存在工作区 `query-pages.json`，每页包含稳定 ID、名称、内联 SQL 或工作区 SQL
+文件、最大返回行数和参数定义。桌面端负责创建、编辑和删除页面；CLI 负责检查并执行：
+
+```bash
+duckdb-report-cli --workspace <workspace> query-page list --json
+duckdb-report-cli --workspace <workspace> query-page show <id> --json
+duckdb-report-cli --workspace <workspace> query-page run <id> \
+  --param region=华东 --param start_date=2026-01-01 --json
+```
+
+- 查询页只允许单条只读 `SELECT` / `WITH` SQL，并校验 SQL 文件位于工作区且扩展名为 `.sql`。
+- `query-page run` 复用桌面端的参数默认值、数字转换、下拉选项校验和最大返回行数。
+- 不要把含 `$参数` 的查询页 SQL 直接交给普通 `query --file`；改用 `query-page run`，
+  或在一次性查询中同时传入 `--sql` / `--file` 与对应 `--param`。
+- 应用打开时不要直接改写 `query-pages.json`；需要新增或修改页面时使用桌面界面，或先退出
+  应用并完整保留无关页面与字段。
+- 分享配置位于工作区 `shares/`。创建、授权、停用和接收人令牌由桌面界面管理；不要在
+  文档、命令示例或日志中复制访问令牌、密码哈希或本地加密密钥。
 
 ## 渲染参数与表格注入
 
@@ -177,6 +218,14 @@ duckdb-report-cli --workspace <workspace> render \
 
 不要在 QMD 中创建隐式工作流状态，也不要把参数写入 `workflows/current.json`。
 
+### 使用已保存的参数化查询页
+
+1. 用 `query-page list --json` 查找页面及其参数数量。
+2. 用 `query-page show <id> --json` 查看 SQL 来源、参数默认值和最大返回行数。
+3. 用 `query-page run <id> --param key=value --json` 执行；大结果只返回摘要或导出文件。
+4. 查询页缺失、参数失效或需要修改 SQL 时，使用桌面查询页编辑界面；不要假设存在
+   `query-page create/update/delete` CLI 命令。
+
 ### 单报告输出多张表
 
 优先在 QMD 中直接查询 `analysis.duckdb`，或者使用：
@@ -226,7 +275,11 @@ ggplot2、knitr、scales、rmarkdown。缺少运行时时，先运行 `doctor`�
 - 可选运行 `doctor --explain --json`，确认 SQL 能在当前工作库绑定。
 - 每个 SQL/`template` 路径都能从工作区解析。
 - SQL 已在样例数据库或工作库副本上跑通。
+- 涉及 `$参数` 时，已通过 `query --param` 或 `query-page run` 执行，而不是期待普通 SQL
+  文件自动获得参数值。
+- 涉及查询页时，`query-page show <id> --json` 可解析，参数默认值、类型和选项有效。
 - 所有渲染参数和 QMD 模板变量一一对应。
 - 用户要求 PDF 时确认 Quarto/PDF 可用；需要 R/Python 时确认对应运行时可用。
 - 最终 PDF/HTML、QMD、日志和 `analysis.duckdb` 均存在且可读。
+- 涉及局域网分享时，通过桌面界面管理授权，不泄露令牌、密码哈希或本地密钥。
 - 不读取、不修改、不生成 `workflows/current.json`。

@@ -3,7 +3,8 @@ name: duckdb-sql-analytics
 description: >-
   Use for SQL-first dataset analysis with DuckDB or DuckDB Report Studio:
   typed ingestion, quality checks, window and time-series analytics, text
-  normalization, queryable .duckdb delivery, and direct Quarto reports.
+  normalization, parameterized queries, queryable .duckdb delivery, and
+  direct Quarto reports.
   Do not use for generic web/dashboard development or Go/Wails source changes.
 ---
 
@@ -14,9 +15,9 @@ description: >-
 DuckDB Report Studio 提供本地工作区、`duckdb-report-cli`、Quarto 渲染和报告产物管理：
 
 - 源码与使用说明：<https://github.com/alexwoo79/duckdb-report>
-- 安装与运行时：<https://github.com/alexwoo79/duckdb-report/blob/simple/docs/INSTALL.md>
+- 安装与运行时：<https://github.com/alexwoo79/duckdb-report/blob/main/docs/INSTALL.md>
 - 桌面项目中的 Agent 协作说明：
-  <https://github.com/alexwoo79/duckdb-report/tree/simple#agent-协作>
+  <https://github.com/alexwoo79/duckdb-report/tree/main#agent-协作>
 
 纯 CLI 分析可以不安装桌面程序。涉及现有工作区、QMD 或报告产物时，优先使用配套
 CLI，并阅读 [references/duckdb-report-integration.md](references/duckdb-report-integration.md)。
@@ -27,6 +28,10 @@ CLI，并阅读 [references/duckdb-report-integration.md](references/duckdb-repo
 或工作流 ZIP 命令。不要读取或修改旧的 `workflows/current.json`，也不要指导用户运行
 已删除的 `duckdb-report-cli workflow ...` 命令。
 
+Studio 3.0 还提供参数化查询页和局域网只读分享。CLI 可以列出、查看并按参数执行已保存
+查询页，但查询页的创建编辑和分享配置仍由桌面界面管理。运行中的分享服务会暴露受令牌、
+密码、有效期和 CIDR 限制的只读 HTTP 查看接口；它不是供 Agent 控制应用的本机 RPC。
+
 ## 目标
 
 所有转换、计算和结果持久化都通过 DuckDB SQL 完成。默认交付一个可再次查询的
@@ -36,7 +41,7 @@ CLI，并阅读 [references/duckdb-report-integration.md](references/duckdb-repo
 
 - **一次性分析、脚本化复跑**：直接使用 DuckDB CLI 和 `.sql` 文件。
 - **Studio 工作区、Quarto 报告、HTML/PDF 产物**：使用 `duckdb-report-cli` 的
-  `status`、`doctor`、`query`、`import`、`render` 命令。
+  `status`、`doctor`、`query`、`query-page`、`import`、`render` 命令。
 - `duckdb_report` 无参数启动 Wails GUI；带子命令时进入同一套 headless CLI。
 - Agent 可以读写工作区文件并直接运行 CLI；不要调用 Wails 前端绑定或伪造 RPC。
 - 应用打开时不要用 CLI 并发写同一个 `workspace.duckdb`。需要修改工作库时先退出应用。
@@ -120,6 +125,11 @@ duckdb-report-cli --workspace <workspace> render \
 duckdb-report-cli --workspace <workspace> status --json
 duckdb-report-cli --workspace <workspace> doctor --json
 duckdb-report-cli --workspace <workspace> query --file sql/query.sql --json
+duckdb-report-cli --workspace <workspace> query \
+  --sql 'SELECT $region AS region' --param region=华东 --json
+duckdb-report-cli --workspace <workspace> query-page list --json
+duckdb-report-cli --workspace <workspace> query-page run <id> \
+  --param start_date=2026-01-01 --json
 duckdb-report-cli --workspace <workspace> import \
   --file data/source.csv --table source --json
 duckdb-report-cli --workspace <workspace> render \
@@ -168,6 +178,8 @@ assets/
   --param key=value` 单次执行；不要创建 Workflow/Preset/Step。
 - **单报告多张表**：使用 `--query-file` 与 `--named-query-file` 注入 `{{table}}`、
   `{{table_name}}`，或在 QMD 中自行查询 `analysis.duckdb`。
+- **已保存的参数化查询页**：用 `query-page list/show/run` 查看和执行；不要把带 `$参数`
+  的查询页 SQL 直接交给 `query --file`，除非同时提供 `--param`。
 - **需要 Python/R 图表或计算**：SQL 负责可审计的数据准备，QMD 脚本块只负责读取、
   绘图和文档版式；缺依赖时明确说明。
 - **趋势、同比环比、异常与基线预测**：组合时间序列 reference，报告中保留期间完整性
