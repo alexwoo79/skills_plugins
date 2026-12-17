@@ -2,9 +2,9 @@
 name: duckdb-sql-analytics
 description: >-
   Use for SQL-first dataset analysis with DuckDB or DuckDB Report Studio:
-  typed ingestion, quality checks, window and time-series analytics, text
-  normalization, parameterized queries, queryable .duckdb delivery, and
-  direct Quarto reports.
+  typed ingestion, quality checks, piercing and time-series analytics,
+  advanced R/Python modeling, complex Excel extraction, text normalization,
+  parameterized queries, queryable .duckdb delivery, and direct Quarto reports.
   Do not use for generic web/dashboard development or Go/Wails source changes.
 ---
 
@@ -34,8 +34,21 @@ Studio 3.0 还提供参数化查询页和局域网只读分享。CLI 可以列�
 
 ## 目标
 
-所有转换、计算和结果持久化都通过 DuckDB SQL 完成。默认交付一个可再次查询的
-`.duckdb` 数据库；CSV/Parquet 只在用户要求交换文件或展示层需要时生成。
+采用 **SQL-first**：DuckDB SQL 是读取、清洗、关联、质量校验、聚合、时间对齐、业务口径
+和结果持久化的可信底座。强项是复杂统计建模、机器学习或复杂 Excel 结构解析时，再把
+经过审计的 SQL 结果交给 R/Python；分析结果必须回到 DuckDB 结果表或明确的报告中。
+
+默认交付一个可再次查询的 `.duckdb` 数据库；CSV/Parquet 只在用户要求交换文件或展示层
+需要时生成。
+
+## 执行分工
+
+- **DuckDB SQL**：导入与定型、跨表连接、明细下钻、口径校验、增量/更新比对、窗口与时间
+  序列指标、简单可解释基线、最终业务事实表。
+- **R/Python 高级分析**：回归、分类、聚类、预测、异常建模、因果推断、优化求解、显著性
+  检验、复杂可视化，以及 SQL 难以可靠表达的复杂 Excel/不规则表结构解析。
+- **共同约束**：高级分析只消费已审计的 `analysis_input_*` 或明确输入表，不绕过 SQL
+  口径；模型输出回写 `analysis_*` 表，并保留输入、参数、版本、随机种子和验证指标。
 
 ## 选择执行面
 
@@ -58,6 +71,12 @@ Studio 3.0 还提供参数化查询页和局域网只读分享。CLI 可以列�
 - 把步骤写入小型 `.sql` 文件，用 `-f` 或 `.read` 执行；不要每轮重发整段数据。
 - 普通 CLI 分析只读 `SKILL.md`；时间序列才加载时间序列 reference，发布纯数据库成果时
   才加载交付 reference，Studio 工作区任务才加载集成 reference。
+- 需要从指标逐层下钻到明细和证据链时，读
+  [references/piercing-analysis.md](references/piercing-analysis.md)。
+- 需要 R/Python 建模或高级统计时，读
+  [references/advanced-analysis.md](references/advanced-analysis.md)。
+- 遇到多 sheet、合并单元格、非规则表头、公式或配置型工作簿时，读
+  [references/complex-excel.md](references/complex-excel.md)。
 
 ## 定位 DuckDB
 
@@ -77,7 +96,7 @@ command -v duckdb \
 `runtime/ui.duckdb_extension` 只服务于 notebook UI，与 CSV、Excel、Parquet 或业务
 分析扩展无关，不需要在 SQL 分析中手动加载。
 
-## 独立 SQL 分析流程
+## 独立分析流程
 
 默认在当前工作目录生成：
 
@@ -92,6 +111,10 @@ command -v duckdb \
 
 先做质量检查，再解释业务结果。不要把视图或中间表数量当成分析成果。
 
+若高级方法确有必要，在 SQL 质量检查和特征表完成后再接入 R/Python；不要把原始清洗、
+关键业务筛选和口径计算整体搬进脚本。模型或统计结果必须另建 `analysis_*` 表，并写清
+方法、适用范围和不确定性。
+
 ## Studio 直接报告流程
 
 推荐路径：
@@ -101,7 +124,8 @@ SQL 源文件 → 物化结果表 → QMD 读取 analysis.duckdb → render HTML
 ```
 
 1. 在 `sql/` 中运行查询，用 `CREATE OR REPLACE TABLE` 物化需要交付的结果。
-2. 在 `templates/` 中编写 QMD；Python、R、图表和表格代码直接写在 QMD 内。
+2. 在 `templates/` 中编写 QMD；R/Python 可读取 `analysis.duckdb` 完成高级分析、图表和
+   版式，但业务口径仍由 SQL 生成并固化在分析输入表中。
 3. QMD 通过运行目录中的 `analysis.duckdb` 读取数据，不依赖旧工作流参数。
 4. 使用 `duckdb-report-cli render` 或桌面报告页生成 HTML/PDF。
 
@@ -180,8 +204,18 @@ assets/
   `{{table_name}}`，或在 QMD 中自行查询 `analysis.duckdb`。
 - **已保存的参数化查询页**：用 `query-page list/show/run` 查看和执行；不要把带 `$参数`
   的查询页 SQL 直接交给 `query --file`，除非同时提供 `--param`。
-- **需要 Python/R 图表或计算**：SQL 负责可审计的数据准备，QMD 脚本块只负责读取、
-  绘图和文档版式；缺依赖时明确说明。
+- **复杂统计、预测、聚类、因果或机器学习**：SQL 完成质量审计、分析粒度和输入特征，
+  R/Python 负责建模、诊断、回测和复杂可视化；结果回写 `analysis_*` 并说明基线、假设
+  与不确定性。R 优先 `tidyverse`、`ggplot2`、`DBI`/`duckdb`；Python 优先 `pandas`
+  或 `polars`，按任务选择统计/建模库。细节见
+  [references/advanced-analysis.md](references/advanced-analysis.md)。
+- **普通规则 Excel**：优先使用 DuckDB `read_xlsx` / `read_csv`，或按任务使用 pandas /
+  Polars；不要仅因为文件是 `.xlsx` 就调用 `excel-config-extractor`。
+- **特定复杂 Excel 字段收集与检查**：仅当用户明确提出从多 sheet、合并表头、非规则表单、
+  报价/配置模板或一批同模板工作簿中收集指定字段、做行级比对或合计校验时，加载
+  `excel-config-extractor` skill 并用声明式配置做确定性提取。没有该 skill 时按
+  [references/complex-excel.md](references/complex-excel.md) 完成只读探查、结构化解析
+  和交叉校验。
 - **趋势、同比环比、异常与基线预测**：组合时间序列 reference，报告中保留期间完整性
   和方法说明。
 - **交付可查询数据**：纯 CLI 写 `out/analysis.duckdb`；Studio 报告使用 run 目录中的
@@ -199,14 +233,23 @@ assets/
 3. 可用 [scripts/time-series-analysis.sql](scripts/time-series-analysis.sql) 作为起点；示例数据为
    [assets/sales_blueprint_sample.csv](assets/sales_blueprint_sample.csv)。
 4. 同比/环比优先按日期键精确连接；不完整本期不与完整上期直接比较。
-5. 预测默认称为基线，未经时间外回测不得称为正式模型。
+5. SQL 预测默认称为基线；需要 ARIMA/ETS、状态空间、分层预测等正式模型时，在 SQL
+   完成日历、完整性、异常和滞后特征后交给 R/Python，并按时间外回测比较基线。
 
 ## 约束
 
-- 不写 Python/pandas 分析脚本；文件读取、转换、聚合、导出全部使用 DuckDB SQL。
+- SQL 是业务口径和可审计数据准备的主路径；不得用 R/Python 绕过已知的数据质量问题和
+  口径冲突。复杂方法确有必要时，明确说明为何 SQL 不足。
+- R/Python 结果必须可复现：固定随机种子，记录包版本、输入表/范围、参数、模型和验证
+  指标；能够回写的结果写入 DuckDB，图表和推断不得伪装成已经验证的业务事实。
+- `excel-config-extractor` 是特定复杂 Excel 收集/检查任务的专项工具，不是所有 Excel
+  处理的默认入口；只有用户明确提出相应收集或检查需求时才调用。不得凭少量样本猜字段、
+  税率、单价或缺失值。
 - 大结果通过物化表、`COPY` 或聚合摘要处理，不把整表打印到对话。
-- 图表所需明细先从 DuckDB 输出，再交给展示层；分析口径仍留在 SQL。
-- 完成标准是可复跑 SQL、可查询 `.duckdb` 文件和经过验证的结果表。
+- 图表所需明细先从 DuckDB 输出，再交给展示层；交互探索脚本可以存在，但被引用为结论
+  的分析口径、模型结果和验证证据必须可复跑。
+- 完成标准是可复跑 SQL（及必要的 R/Python 脚本）、可查询 `.duckdb` 文件和经过验证的
+  结果表；纯 SQL 能可靠完成时不要为了“高级”强行引入脚本。
 - 在 Agent 中优先调用 CLI，不依赖 GUI 点击；只有需要人工审阅时才交给用户操作。
 - 修改 SQL 或 QMD 后先运行 `doctor --json`；不要直接把静态建议当成业务口径改写依据。
 

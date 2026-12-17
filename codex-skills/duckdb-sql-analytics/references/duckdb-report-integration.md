@@ -258,16 +258,20 @@ QMD：
 
 ### SQL 预处理 + Python/R 报告
 
-过滤、连接、聚合、窗口和可审计指标放在 SQL。QMD 脚本块只负责：
+过滤、连接、聚合、窗口和可审计指标放在 SQL。R/Python 可承担 SQL 不适合的高级分析：
 
 - 读取 `analysis.duckdb`；
-- 绘图；
-- 不能合理用 SQL 表达的文档计算；
-- 最终版式。
+- 回归、分类、聚类、因果推断、时间序列模型、异常建模和优化；
+- 模型诊断、残差检查、时间外回测和复杂统计图形；
+- 不能合理用 SQL 表达的文档计算与最终版式；
+- 将模型指标、预测和摘要写回 `analysis_*` 结果表。
 
-Python 报告依赖 Jupyter、DuckDB、pandas、matplotlib；R 报告依赖 DBI、duckdb、dplyr、
-ggplot2、knitr、scales、rmarkdown。缺少运行时时，先运行 `doctor`，再给替代方案或说明
-所需安装。
+R 优先使用 `tidyverse`、`ggplot2`、`DBI`/`duckdb`、`lubridate`，建模按任务选择
+`tidymodels`、`fable` 等；Python 优先使用 `pandas` 或 `polars`，按任务选择
+`statsmodels`、`scikit-learn` 等，并可用 `matplotlib`/`plotnine`。Studio QMD 含
+`{r}` 或 `{python}` 代码块时需要 `Rscript` 或 Jupyter；缺少运行时时先运行 `doctor`，
+再安装或说明限制。边界、可复现性和验证要求见
+[advanced-analysis.md](advanced-analysis.md)。
 
 ## 验证清单
 
@@ -281,5 +285,7 @@ ggplot2、knitr、scales、rmarkdown。缺少运行时时，先运行 `doctor`�
 - 所有渲染参数和 QMD 模板变量一一对应。
 - 用户要求 PDF 时确认 Quarto/PDF 可用；需要 R/Python 时确认对应运行时可用。
 - 最终 PDF/HTML、QMD、日志和 `analysis.duckdb` 均存在且可读。
+- 使用 R/Python 高级分析时，输入来自 SQL 物化的 `analysis_input_*`，结果回写
+  `analysis_*`，并保留随机种子、方法、版本、回测/验证指标和适用边界。
 - 涉及局域网分享时，通过桌面界面管理授权，不泄露令牌、密码哈希或本地密钥。
 - 不读取、不修改、不生成 `workflows/current.json`。

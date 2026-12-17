@@ -1,11 +1,13 @@
 ---
 name: excel-config-extractor
-description: Inspect and validate Excel workbooks, create YAML extraction templates, and run reusable R batch checks for single files or folders. Use for quote checks, irregular forms, row-level comparisons, totals, and reproducible extraction; not for scanned documents, OCR, or transformations that lack explicit locator rules.
+description: Inspect and validate Excel workbooks, create YAML extraction templates, and run reusable R batch checks for single files or folders. Use only for explicitly requested quote checks, irregular forms, specific field extraction, row-level comparisons, totals, and reproducible batch extraction; do not use for ordinary tabular Excel ingestion or routine DuckDB/pandas/Polars analysis, scanned documents, OCR, or transformations that lack explicit locator rules.
 ---
 
 # Excel Config Extractor
 
 Build and run deterministic R extractors from a YAML configuration. Keep workbook labels, locator logic, calculations, validation, and business-facing column labels in the config; keep the extraction procedure in the scripts.
+
+Use this skill only when the user explicitly requests specific extraction or checking from complex Excel workbooks, irregular forms, or a folder/versioned family of the same template. For ordinary tabular `.xlsx` ingestion, merging, or analysis, use DuckDB, pandas, or Polars instead; do not invoke this skill merely because a file is an Excel workbook.
 
 ## Choose The Task Mode
 
