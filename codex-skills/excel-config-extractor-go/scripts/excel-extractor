@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+skill_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+build_dir="$skill_dir/bin"
+if ! mkdir -p "$build_dir" 2>/dev/null || [[ ! -w "$build_dir" ]]; then
+  build_dir="${TMPDIR:-/tmp}/excel-config-extractor-go"
+  mkdir -p "$build_dir"
+fi
+binary="$build_dir/excel-config-extractor"
+
+cd "$skill_dir"
+go build -o "$binary" ./cmd/excel-config-extractor
+exec "$binary" "$@"

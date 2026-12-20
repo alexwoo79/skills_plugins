@@ -1,0 +1,4 @@
+interface:
+  display_name: "Excel Config Extractor Go"
+  short_description: "Go CLI for config-driven Excel extraction and validation"
+  default_prompt: "Use $excel-config-extractor-go to inspect Excel workbooks, validate the YAML config, and run deterministic checks with the Go CLI."

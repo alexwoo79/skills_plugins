@@ -26,6 +26,8 @@ contact the author first: [@alexwoo79](https://github.com/alexwoo79).**
 | `data-clean/` | Declarative data cleaning through the local `dataflow-mcp` binary (profile → plan → pipeline → export) |
 | `data-workflow/` | Parse, validate and build dataflow-studio workflow JSON, backed by real data profiles |
 | `duckdb-sql-analytics/` | SQL-only DuckDB analytics, including typed ingestion, data-quality audits, complete time axes, rolling/period metrics, exact YoY/MoM comparisons, seasonality, anomalies and baseline forecasts |
+| `excel-config-extractor/` | R/tidyxl config-driven extraction and validation for complex Excel forms, quote checks, and multi-file comparisons |
+| `excel-config-extractor-go/` | Go + `excelize` CLI equivalent with `inspect`, `validate`, `extract`, JSON diagnostics, and strict exit codes |
 | `markdown-ppt/` | Markdown → PPTX/SVG/HTML/Reveal.js/Word decks via the `markdown-ppt` CLI |
 | `omarchy-proxyctl/` | Manage the system proxy on Omarchy/Hyprland with `proxyctl`: inspect, verify an endpoint, on/off/restore, address discovery, TUN, troubleshooting |
 | `print-sheet/` | Typeset Markdown, source code or text files into a printable A4 sheet (HTML + PDF + per-page PNG preview), optionally sent straight to a CUPS printer |
@@ -157,6 +159,8 @@ marketplace at the plugin source again, or by copying it back into
 | Skill | Needs |
 | --- | --- |
 | `data-clean`, `data-workflow` | local `dataflow-mcp` binary |
+| `excel-config-extractor/` | R plus `tidyxl`, `dplyr`, `tidyr`, `stringr`, `tibble`, `jsonlite`, `writexl`, `yaml` |
+| `excel-config-extractor-go/` | Go 1.26+; the bundled wrapper builds the CLI on demand |
 | `smartboard-analysis` | local `smartboard-mcp` binary |
 | `design-metrics-skills` | Python plus `engine/requirements.txt` |
 | `markdown-ppt` | the `markdown-ppt` CLI engine |
